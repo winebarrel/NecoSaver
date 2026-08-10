@@ -11,18 +11,38 @@ struct NecoSaverSettings: Equatable {
     /// Must match `CFBundleIdentifier` in `Sources/Info.plist`.
     static let moduleName = "jp.winebarrel.NecoSaver"
 
+    /// What the cats walk on.
+    enum Backdrop: Int, CaseIterable {
+        case solidGrey = 0
+        /// The display's own wallpaper, as reported by `NSWorkspace`. That API
+        /// predates WallpaperKit and only knows about still pictures: with a
+        /// dynamic or video wallpaper set it answers with a placeholder, which is
+        /// why `customPicture` exists.
+        case desktopPicture = 1
+        case customPicture = 2
+
+        var title: String {
+            switch self {
+            case .solidGrey: "Solid grey"
+            case .desktopPicture: "Desktop picture"
+            case .customPicture: "Custom picture…"
+            }
+        }
+    }
+
     var catCount: Int
     /// Sprite scale. The oneko bitmaps are 32x32, so 2.0 draws a 64pt cat — the
     /// size Neco itself uses.
     var size: Double
     var speed: Double
     /// Background grey level, 0 = black ... 1 = white. The cat is black ink on a
-    /// white body, so it reads at either end; the litter marks flip to suit.
-    /// Ignored while `wallpaperEnabled` finds a picture to draw.
+    /// white body, so it reads at either end; the litter marks flip to suit. Used
+    /// whenever no picture is drawn, either by choice or because none could be read.
     var background: Double
-    /// Draw the display's desktop picture instead of the flat grey. Falls back to
-    /// the grey when there is no still picture to read — a video wallpaper, say.
-    var wallpaperEnabled: Bool
+    var backdrop: Backdrop
+    /// Bookmark to the picture chosen through the Options sheet. A bookmark rather
+    /// than a path so that renaming or moving the file does not break the backdrop.
+    var customPicture: Data?
     var pawsEnabled: Bool
     var scratchEnabled: Bool
 
@@ -31,7 +51,8 @@ struct NecoSaverSettings: Equatable {
         size: 2.0,
         speed: 1.0,
         background: 0.0,
-        wallpaperEnabled: true,
+        backdrop: .desktopPicture,
+        customPicture: nil,
         pawsEnabled: true,
         scratchEnabled: true
     )
@@ -46,7 +67,8 @@ struct NecoSaverSettings: Equatable {
         static let size = "size"
         static let speed = "speed"
         static let background = "background"
-        static let wallpaperEnabled = "wallpaperEnabled"
+        static let backdrop = "backdrop"
+        static let customPicture = "customPicture"
         static let pawsEnabled = "pawsEnabled"
         static let scratchEnabled = "scratchEnabled"
     }
@@ -58,7 +80,7 @@ struct NecoSaverSettings: Equatable {
             Key.size: standard.size,
             Key.speed: standard.speed,
             Key.background: standard.background,
-            Key.wallpaperEnabled: standard.wallpaperEnabled,
+            Key.backdrop: standard.backdrop.rawValue,
             Key.pawsEnabled: standard.pawsEnabled,
             Key.scratchEnabled: standard.scratchEnabled,
         ])
@@ -74,7 +96,8 @@ struct NecoSaverSettings: Equatable {
             size: sizeRange.clamping(store.double(forKey: Key.size)),
             speed: speedRange.clamping(store.double(forKey: Key.speed)),
             background: backgroundRange.clamping(store.double(forKey: Key.background)),
-            wallpaperEnabled: store.bool(forKey: Key.wallpaperEnabled),
+            backdrop: Backdrop(rawValue: store.integer(forKey: Key.backdrop)) ?? standard.backdrop,
+            customPicture: store.data(forKey: Key.customPicture),
             pawsEnabled: store.bool(forKey: Key.pawsEnabled),
             scratchEnabled: store.bool(forKey: Key.scratchEnabled)
         )
@@ -95,7 +118,12 @@ struct NecoSaverSettings: Equatable {
         store.set(size, forKey: Key.size)
         store.set(speed, forKey: Key.speed)
         store.set(background, forKey: Key.background)
-        store.set(wallpaperEnabled, forKey: Key.wallpaperEnabled)
+        store.set(backdrop.rawValue, forKey: Key.backdrop)
+        if let customPicture {
+            store.set(customPicture, forKey: Key.customPicture)
+        } else {
+            store.removeObject(forKey: Key.customPicture)
+        }
         store.set(pawsEnabled, forKey: Key.pawsEnabled)
         store.set(scratchEnabled, forKey: Key.scratchEnabled)
         store.synchronize()

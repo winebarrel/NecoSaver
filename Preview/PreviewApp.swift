@@ -5,7 +5,7 @@ import AppKit
 /// The live window hosts the real `NecoSaverView`, so running it proves the view is
 /// constructible outside System Settings — the failure that otherwise only shows up
 /// as an empty preview after installing. Snapshots drive `NecoSaverEngine` directly
-/// instead, which is what lets `--cats`, `--speed` and `--wallpaper` apply to a
+/// instead, which is what lets `--cats`, `--speed` and `--backdrop` apply to a
 /// single render.
 ///
 ///     NecoSaverPreview                              # live window
@@ -15,7 +15,7 @@ import AppKit
 ///     NecoSaverPreview --snapshot out.png --preview # as the System Settings thumbnail
 ///     NecoSaverPreview --snapshot out.png --cats 5  # override the saved cat count
 ///     NecoSaverPreview --snapshot out.png --speed 4 # override the saved speed
-///     NecoSaverPreview --snapshot out.png --wallpaper off # ... and the backdrop
+///     NecoSaverPreview --snapshot out.png --backdrop grey # grey|desktop|custom
 ///     NecoSaverPreview --snapshot out.png --options # render the Options sheet instead
 ///
 /// `--size` is in points; snapshots are written at 2x, as on a Retina display.
@@ -102,7 +102,7 @@ enum PreviewApp {
     /// Steps the engine offscreen and writes the result as a PNG.
     ///
     /// This drives `NecoSaverEngine` rather than the view, so `--cats`, `--speed`
-    /// and `--wallpaper` can override a setting for one render without writing to
+    /// and `--backdrop` can override a setting for one render without writing to
     /// the preferences the installed saver reads.
     private static func snapshot(to path: String, options: Options) {
         // Enough of AppKit to make NSColor usable.
@@ -118,8 +118,8 @@ enum PreviewApp {
         if let speed = options.speed {
             settings.speed = speed
         }
-        if let wallpaper = options.wallpaper {
-            settings.wallpaperEnabled = wallpaper
+        if let backdrop = options.backdrop {
+            settings.backdrop = backdrop
         }
 
         let size = options.size
@@ -128,9 +128,7 @@ enum PreviewApp {
         engine.reset(bounds: rect)
         // The view does this for itself; offscreen there is no window to ask which
         // display we are on, so the main one's picture stands in.
-        if settings.wallpaperEnabled {
-            engine.wallpaper = Wallpaper.current(for: nil)
-        }
+        engine.wallpaper = Wallpaper.matching(settings, on: nil)
         for _ in 0 ..< options.frames {
             engine.step()
         }
@@ -213,7 +211,7 @@ private struct Options {
     var isPreview = false
     var cats: Int?
     var speed: Double?
-    var wallpaper: Bool?
+    var backdrop: NecoSaverSettings.Backdrop?
 
     init(_ arguments: some Sequence<String>) throws {
         var explicitSize = false
@@ -224,7 +222,7 @@ private struct Options {
                 showOptions = true
             case "--preview":
                 isPreview = true
-            case "--snapshot", "--frames", "--size", "--cats", "--speed", "--wallpaper":
+            case "--snapshot", "--frames", "--size", "--cats", "--speed", "--backdrop":
                 let raw = try Self.value(after: argument, from: &iterator)
                 try set(argument, to: raw, explicitSize: &explicitSize)
             default:
@@ -258,11 +256,14 @@ private struct Options {
         case "--size":
             size = try Self.parseSize(raw)
             explicitSize = true
-        case "--wallpaper":
-            guard let value = ["on": true, "off": false][raw] else {
-                throw OptionError("\(flag) expects on or off, got \(raw)")
+        case "--backdrop":
+            let choices: [String: NecoSaverSettings.Backdrop] = [
+                "grey": .solidGrey, "desktop": .desktopPicture, "custom": .customPicture,
+            ]
+            guard let value = choices[raw] else {
+                throw OptionError("\(flag) expects grey, desktop or custom, got \(raw)")
             }
-            wallpaper = value
+            backdrop = value
         default:
             guard let value = Double(raw), value > 0 else {
                 throw OptionError("\(flag) expects a positive number, got \(raw)")

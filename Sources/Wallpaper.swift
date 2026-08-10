@@ -15,8 +15,23 @@ struct Wallpaper {
     private let allowsClipping: Bool
     private let fillColor: NSColor
 
+    /// The backdrop the settings ask for, or nil to leave the grey showing.
+    static func matching(_ settings: NecoSaverSettings, on screen: NSScreen?) -> Wallpaper? {
+        switch settings.backdrop {
+        case .solidGrey: nil
+        case .desktopPicture: current(for: screen)
+        case .customPicture: custom(settings.customPicture)
+        }
+    }
+
     /// Reads the picture currently set on `screen`, or on the main display when
     /// the caller has no window to ask.
+    ///
+    /// `NSWorkspace`'s wallpaper API predates WallpaperKit and only reports still
+    /// pictures. With a dynamic or video wallpaper set it hands back a placeholder
+    /// (`/System/Library/CoreServices/DefaultDesktop.heic`) and no options at all,
+    /// which is a picture the user never chose — that is what `customPicture` is
+    /// for.
     static func current(for screen: NSScreen?) -> Wallpaper? {
         guard let screen = screen ?? NSScreen.main,
               let url = NSWorkspace.shared.desktopImageURL(for: screen),
@@ -30,6 +45,47 @@ struct Wallpaper {
             allowsClipping: options[.allowClipping] as? Bool ?? true,
             fillColor: options[.fillColor] as? NSColor ?? .black
         )
+    }
+
+    /// Reads the picture chosen through the Options sheet.
+    ///
+    /// There are no system layout options for a picture the desktop knows nothing
+    /// about, so it is laid out as Fill Screen — the setting most desktops use.
+    static func custom(_ bookmark: Data?) -> Wallpaper? {
+        guard let bookmark, let url = url(from: bookmark) else { return nil }
+
+        // No-op for a plain bookmark, which is what a non-sandboxed host produces;
+        // the read succeeds either way, since legacyScreenSaver.appex can read
+        // anywhere. Balanced regardless, as the documentation insists.
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if scoped {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        guard let image = NSImage(contentsOf: url) else { return nil }
+        return Wallpaper(image: image, scaling: .scaleProportionallyUpOrDown,
+                         allowsClipping: true, fillColor: .black)
+    }
+
+    /// A bookmark for a picture the user just chose, for `NecoSaverSettings` to
+    /// keep. Security-scoped where the host is sandboxed enough to make one — the
+    /// preview app is not — and a plain bookmark otherwise.
+    static func bookmark(for url: URL) -> Data? {
+        if let scoped = try? url.bookmarkData(options: .withSecurityScope) {
+            return scoped
+        }
+        return try? url.bookmarkData()
+    }
+
+    /// Resolves a bookmark from either flavour, ignoring staleness: a stale
+    /// bookmark still names the file, and this side only ever reads.
+    static func url(from bookmark: Data) -> URL? {
+        var stale = false
+        let scoped = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope,
+                              relativeTo: nil, bookmarkDataIsStale: &stale)
+        return scoped ?? (try? URL(resolvingBookmarkData: bookmark, relativeTo: nil, bookmarkDataIsStale: &stale))
     }
 
     func draw(in rect: CGRect, context: CGContext) {

@@ -72,10 +72,10 @@ final class NecoSaverView: ScreenSaverView {
         return controller.window
     }
 
-    /// Reads the desktop picture only when it is going to be drawn — decoding one
-    /// costs several megabytes that a grey backdrop has no use for.
+    /// Reads a picture only when one is going to be drawn — decoding one costs
+    /// several megabytes that a grey backdrop has no use for.
     private func loadWallpaper() {
-        engine.wallpaper = engine.settings.wallpaperEnabled ? Wallpaper.current(for: window?.screen) : nil
+        engine.wallpaper = Wallpaper.matching(engine.settings, on: window?.screen)
     }
 
     private static func settings(isPreview: Bool) -> NecoSaverSettings {

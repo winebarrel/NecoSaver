@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// The "Options…" sheet, built in code.
 ///
@@ -23,6 +24,8 @@ final class ConfigureSheetController: NSObject {
     private var settings = NecoSaverSettings.load()
     private let onDismiss: (_ saved: Bool) -> Void
     private var rows: [Row] = []
+    private let backdropPopUp = NSPopUpButton()
+    private let backdropLabel = NSTextField(labelWithString: "")
 
     init(onDismiss: @escaping (_ saved: Bool) -> Void) {
         self.onDismiss = onDismiss
@@ -88,16 +91,34 @@ final class ConfigureSheetController: NSObject {
             makeRow(title: "Speed:", control: makeSlider(range: settings.speedRange),
                     describe: multiplier, read: { $0.speed },
                     write: { $0.speed = $1 }),
-            makeRow(title: "Background:", control: makeSlider(range: settings.backgroundRange),
+            makeBackdropRow(),
+            // Named for what it controls rather than "Background", which would sit
+            // one row under "Backdrop" and mean something else.
+            makeRow(title: "Grey level:", control: makeSlider(range: settings.backgroundRange),
                     describe: percent, read: { $0.background },
                     write: { $0.background = $1 }),
-            makeCheckboxRow(title: "Desktop picture", read: { $0.wallpaperEnabled },
-                            write: { $0.wallpaperEnabled = $1 }),
             makeCheckboxRow(title: "Paw prints", read: { $0.pawsEnabled },
                             write: { $0.pawsEnabled = $1 }),
             makeCheckboxRow(title: "Scratch marks", read: { $0.scratchEnabled },
                             write: { $0.scratchEnabled = $1 }),
         ]
+    }
+
+    /// The backdrop chooser. Outside the `Row` machinery, which speaks in doubles:
+    /// this one carries a menu selection and, alongside it, the name of the file
+    /// the user picked.
+    private func makeBackdropRow() -> [NSView] {
+        backdropPopUp.addItems(withTitles: NecoSaverSettings.Backdrop.allCases.map(\.title))
+        backdropPopUp.target = self
+        backdropPopUp.action = #selector(backdropChanged)
+        backdropPopUp.translatesAutoresizingMaskIntoConstraints = false
+        backdropPopUp.widthAnchor.constraint(equalToConstant: 220).isActive = true
+
+        backdropLabel.lineBreakMode = .byTruncatingMiddle
+        backdropLabel.textColor = .secondaryLabelColor
+        backdropLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+
+        return [NSTextField(labelWithString: "Backdrop:"), backdropPopUp, backdropLabel]
     }
 
     private func makeButtons() -> NSStackView {
@@ -189,6 +210,17 @@ final class ConfigureSheetController: NSObject {
             row.control.doubleValue = value
             row.valueLabel?.stringValue = row.describe(value)
         }
+        backdropPopUp.selectItem(at: settings.backdrop.rawValue)
+        backdropLabel.stringValue = pictureName ?? ""
+    }
+
+    /// The name of the chosen picture, for the label beside the menu. Nil when
+    /// there is none to show — a different backdrop, or a file that has since gone.
+    private var pictureName: String? {
+        guard settings.backdrop == .customPicture,
+              let bookmark = settings.customPicture,
+              let url = Wallpaper.url(from: bookmark) else { return nil }
+        return url.lastPathComponent
     }
 
     // MARK: - Actions
@@ -197,6 +229,40 @@ final class ConfigureSheetController: NSObject {
         guard let row = rows.first(where: { $0.control === sender }) else { return }
         row.write(&settings, sender.doubleValue)
         refresh()
+    }
+
+    /// Choosing "Custom picture…" opens the panel every time, so the same item can
+    /// be used to swap one picture for another.
+    @objc private func backdropChanged() {
+        let previous = settings.backdrop
+        settings.backdrop = NecoSaverSettings.Backdrop(rawValue: backdropPopUp.indexOfSelectedItem) ?? previous
+
+        if settings.backdrop == .customPicture {
+            choosePicture(revertingTo: previous)
+        } else {
+            refresh()
+        }
+    }
+
+    private func choosePicture(revertingTo previous: NecoSaverSettings.Backdrop) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.prompt = "Choose"
+        panel.message = "Pick a picture for the cats to walk on."
+
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self else { return }
+            if response == .OK, let url = panel.url, let bookmark = Wallpaper.bookmark(for: url) {
+                settings.customPicture = bookmark
+            } else if settings.customPicture == nil {
+                // Cancelled with nothing chosen before: there is no custom picture
+                // to fall back on, so put the menu back where it was.
+                settings.backdrop = previous
+            }
+            refresh()
+        }
     }
 
     @objc private func restoreDefaults() {
