@@ -18,6 +18,7 @@ final class NecoSaverView: ScreenSaverView {
         // The oneko idle chain counts in 60fps ticks, so ask for that rate.
         animationTimeInterval = 1.0 / 60.0
         engine.reset(bounds: bounds)
+        loadWallpaper()
     }
 
     @available(*, unavailable)
@@ -33,6 +34,9 @@ final class NecoSaverView: ScreenSaverView {
         super.startAnimation()
         // Picks up any change made through the configuration sheet.
         engine.apply(Self.settings(isPreview: isPreview))
+        // By now the view is in a window, so this is the wallpaper of the display
+        // it actually covers rather than the main one's.
+        loadWallpaper()
     }
 
     override func animateOneFrame() {
@@ -60,11 +64,18 @@ final class NecoSaverView: ScreenSaverView {
             guard let self else { return }
             if saved {
                 engine.apply(Self.settings(isPreview: isPreview))
+                loadWallpaper()
             }
             sheetController = nil
         }
         sheetController = controller
         return controller.window
+    }
+
+    /// Reads the desktop picture only when it is going to be drawn — decoding one
+    /// costs several megabytes that a grey backdrop has no use for.
+    private func loadWallpaper() {
+        engine.wallpaper = engine.settings.wallpaperEnabled ? Wallpaper.current(for: window?.screen) : nil
     }
 
     private static func settings(isPreview: Bool) -> NecoSaverSettings {

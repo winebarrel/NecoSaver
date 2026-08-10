@@ -8,6 +8,14 @@ import AppKit
 @MainActor
 final class NecoSaverEngine {
     private(set) var settings: NecoSaverSettings
+
+    /// The desktop picture to sit the cats on. Supplied by the host rather than
+    /// read here: the wallpaper is per display, and only the view knows which
+    /// display it landed on. Left nil, the backdrop is `settings.background`.
+    var wallpaper: Wallpaper? {
+        didSet { configureLitter() }
+    }
+
     private var bounds: CGRect = .zero
     private var nekos: [Neko] = []
     private let litter = LitterField()
@@ -64,6 +72,9 @@ final class NecoSaverEngine {
             neko.pos = NSPoint(x: neko.pos.x * sx, y: neko.pos.y * sy)
         }
         litter.clear()
+        // A new aspect ratio crops the wallpaper differently, so the ink is worth
+        // deciding again.
+        configureLitter()
     }
 
     /// Advances one 60fps tick — the rate the oneko idle chain was written against,
@@ -75,10 +86,14 @@ final class NecoSaverEngine {
         litter.update(nekos: nekos)
     }
 
-    /// Background, then the mess, then the cats on top of their own mess.
+    /// Backdrop, then the mess, then the cats on top of their own mess.
     func draw(in rect: CGRect, context: CGContext) {
-        context.setFillColor(NSColor(calibratedWhite: settings.background, alpha: 1).cgColor)
-        context.fill(rect)
+        if let backdrop {
+            backdrop.draw(in: rect, context: context)
+        } else {
+            context.setFillColor(NSColor(calibratedWhite: settings.background, alpha: 1).cgColor)
+            context.fill(rect)
+        }
 
         litter.draw(in: context)
 
@@ -97,12 +112,18 @@ final class NecoSaverEngine {
         Tuning(scale: settings.size, speedFactor: settings.speed)
     }
 
+    /// The wallpaper, if one was supplied and wanted.
+    private var backdrop: Wallpaper? {
+        settings.wallpaperEnabled ? wallpaper : nil
+    }
+
     private func configureLitter() {
         litter.pawsEnabled = settings.pawsEnabled
         litter.scratchEnabled = settings.scratchEnabled
         litter.unit = tuning.unit
-        // Dark marks vanish on a dark background and vice versa, so the ink takes
-        // the opposite end from whatever the floor is.
-        litter.ink = NSColor(calibratedWhite: settings.background < 0.5 ? 0.9 : 0.1, alpha: 1)
+        // Dark marks vanish on a dark backdrop and vice versa, so the ink takes the
+        // opposite end from whatever the floor turns out to be.
+        let floor = backdrop.map { $0.brightness(in: bounds) } ?? CGFloat(settings.background)
+        litter.ink = NSColor(calibratedWhite: floor < 0.5 ? 0.9 : 0.1, alpha: 1)
     }
 }

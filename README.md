@@ -17,9 +17,18 @@ random point instead of the pointer.
 | Cats | 1 | 1–8 | Cats on screen. Each one wanders on its own. |
 | Size | 64 pt | 32–192 pt | Sprite scale. The oneko bitmaps are 32×32, so 64 pt is the 2× cat Neco itself draws. Walking speed and the size of the mess scale with it. |
 | Speed | 1.00× | 0.2–3.0 | |
-| Background | 0% | 0–100% | Grey level behind the cat. Paw prints and scratch marks flip to the opposite end so they stay visible at either extreme. |
+| Background | 0% | 0–100% | Grey level behind the cat, when no desktop picture is drawn. |
+| Desktop picture | on | | Use the display's own wallpaper as the backdrop, laid out the way the desktop lays it out — Fill Screen, Fit to Screen, Stretch or Centre, fill colour and all. Falls back to the grey when there is no still picture to read. |
 | Paw prints | on | | Dropped while running; fade out after 12 s. |
 | Scratch marks | on | | Dropped while the cat works its claws; fade out after 20 s. |
+
+Paw prints and scratch marks are inked light or dark against whatever the backdrop
+turns out to be, so they stay visible over a black screen and a bright wallpaper
+alike.
+
+Note that this is the wallpaper *picture*, not the live desktop: a screen saver is
+a window covering the screen at `CGShieldingWindowLevel()`, so nothing below it can
+show through. Windows, icons and the menu bar are not part of it.
 
 Settings are stored per user through `ScreenSaverDefaults` under
 `jp.winebarrel.NecoSaver`.
@@ -53,6 +62,7 @@ NecoSaverPreview --snapshot out.png --frames 900 --size 1920x1080
 NecoSaverPreview --snapshot out.png --preview # as the System Settings thumbnail
 NecoSaverPreview --snapshot out.png --cats 5  # override the saved cat count
 NecoSaverPreview --snapshot out.png --speed 4 # override the saved speed
+NecoSaverPreview --snapshot out.png --wallpaper off # ... and the backdrop
 NecoSaverPreview --snapshot out.png --options # render the Options sheet instead
 ```
 
