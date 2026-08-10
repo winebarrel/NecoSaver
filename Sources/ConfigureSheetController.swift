@@ -21,7 +21,7 @@ final class ConfigureSheetController: NSObject {
 
     let window: NSWindow
 
-    private var settings = NecoSaverSettings.load()
+    private var settings = NecoSaverSettings.standard
     private let onDismiss: (_ saved: Bool) -> Void
     private var rows: [Row] = []
     private let pictureCheckbox = NSButton(checkboxWithTitle: "Picture:", target: nil, action: nil)
@@ -38,8 +38,27 @@ final class ConfigureSheetController: NSObject {
         )
         super.init()
         window.title = "NecoSaver"
+        // ARC owns this window through `window`; leaving the default on would let a
+        // host that closes the sheet release it a second time.
+        window.isReleasedWhenClosed = false
         buildInterface()
+        reload()
+    }
+
+    /// Re-reads the stored settings into the controls. The same sheet is handed to
+    /// the host every time it asks, so this is what makes the second opening show
+    /// what is stored rather than where the first one was left.
+    func reload() {
+        settings = Self.stored()
         refresh()
+    }
+
+    /// The saved settings, with the picture seeded the same way the saver seeds it,
+    /// so the field shows the path the cats are actually walking on.
+    private static func stored() -> NecoSaverSettings {
+        var settings = NecoSaverSettings.load()
+        settings.seedPicturePath(with: Wallpaper.desktopPicturePath(for: nil) ?? "")
+        return settings
     }
 
     // MARK: - Interface
