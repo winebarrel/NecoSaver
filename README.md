@@ -10,6 +10,8 @@ The desktop pet chases your mouse cursor; a screen saver cannot, since moving th
 mouse dismisses it. So the cat runs Neco's wander mode the whole time, chasing a
 random point instead of the pointer.
 
+![](https://github.com/user-attachments/assets/ab27e87a-fc2c-4747-b431-f88cebb3174f)
+
 ## Options
 
 | Option | Default | Range | |
