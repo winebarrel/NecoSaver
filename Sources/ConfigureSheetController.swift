@@ -91,6 +91,8 @@ final class ConfigureSheetController: NSObject {
             makeRow(title: "Background:", control: makeSlider(range: settings.backgroundRange),
                     describe: percent, read: { $0.background },
                     write: { $0.background = $1 }),
+            makeCheckboxRow(title: "Desktop picture", read: { $0.wallpaperEnabled },
+                            write: { $0.wallpaperEnabled = $1 }),
             makeCheckboxRow(title: "Paw prints", read: { $0.pawsEnabled },
                             write: { $0.pawsEnabled = $1 }),
             makeCheckboxRow(title: "Scratch marks", read: { $0.scratchEnabled },

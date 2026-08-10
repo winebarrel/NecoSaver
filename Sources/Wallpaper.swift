@@ -1,0 +1,104 @@
+import AppKit
+
+/// The desktop picture of one display, laid out the way the system lays it out.
+///
+/// Reading the file is allowed: `.saver` bundles run inside the sandbox of
+/// `legacyScreenSaver.appex`, which holds a read-only temporary exception for `/`
+/// (plus `com.apple.security.assets.pictures.read-only`), so a picture anywhere on
+/// disk opens without a security-scoped bookmark. Everything here still degrades
+/// to `nil` rather than throwing — a video wallpaper, for one, has no still frame
+/// to load — and the engine falls back to a plain grey.
+@MainActor
+struct Wallpaper {
+    private let image: NSImage
+    private let scaling: NSImageScaling
+    private let allowsClipping: Bool
+    private let fillColor: NSColor
+
+    /// Reads the picture currently set on `screen`, or on the main display when
+    /// the caller has no window to ask.
+    static func current(for screen: NSScreen?) -> Wallpaper? {
+        guard let screen = screen ?? NSScreen.main,
+              let url = NSWorkspace.shared.desktopImageURL(for: screen),
+              let image = NSImage(contentsOf: url) else { return nil }
+
+        let options = NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:]
+        let raw = options[.imageScaling] as? UInt ?? UInt(NSImageScaling.scaleProportionallyUpOrDown.rawValue)
+        return Wallpaper(
+            image: image,
+            scaling: NSImageScaling(rawValue: raw) ?? .scaleProportionallyUpOrDown,
+            allowsClipping: options[.allowClipping] as? Bool ?? true,
+            fillColor: options[.fillColor] as? NSColor ?? .black
+        )
+    }
+
+    func draw(in rect: CGRect, context: CGContext) {
+        // Painted first either way: in Fit and Center the picture leaves a margin,
+        // and this is the colour the desktop shows there.
+        context.setFillColor(fillColor.cgColor)
+        context.fill(rect)
+
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.clip(to: rect)
+        context.interpolationQuality = .high
+        context.draw(cgImage, in: destination(for: cgImage, in: rect))
+    }
+
+    /// Where the picture lands, following the display's own scaling mode.
+    private func destination(for cgImage: CGImage, in rect: CGRect) -> CGRect {
+        let natural = CGSize(width: cgImage.width, height: cgImage.height)
+        guard natural.width > 0, natural.height > 0 else { return rect }
+
+        let size: CGSize
+        switch scaling {
+        case .scaleAxesIndependently: // Stretch to Fill Screen
+            size = rect.size
+        case .scaleNone: // Center
+            size = natural
+        default: // Fill Screen (clipping) or Fit to Screen
+            var factor = allowsClipping
+                ? max(rect.width / natural.width, rect.height / natural.height)
+                : min(rect.width / natural.width, rect.height / natural.height)
+            if scaling == .scaleProportionallyDown {
+                factor = min(factor, 1) // shrink an oversized picture, never enlarge
+            }
+            size = CGSize(width: natural.width * factor, height: natural.height * factor)
+        }
+
+        return CGRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2,
+                      width: size.width, height: size.height)
+    }
+
+    /// Mean brightness of the backdrop as it would appear in `rect`, 0 ... 1.
+    ///
+    /// Rendered rather than estimated from the picture alone, so a letterboxed
+    /// picture's fill colour counts for as much of the answer as it does of the
+    /// screen. The engine uses it to pick a litter ink that stays visible.
+    func brightness(in rect: CGRect) -> CGFloat {
+        guard rect.width > 0, rect.height > 0 else { return 0 }
+        let width = 16
+        let height = max(1, Int((CGFloat(width) * rect.height / rect.width).rounded()))
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ),
+            let pixels = context.data else { return 0 }
+
+        // Map rect onto the thumbnail: translate first, then scale.
+        context.scaleBy(x: CGFloat(width) / rect.width, y: CGFloat(height) / rect.height)
+        context.translateBy(x: -rect.minX, y: -rect.minY)
+        draw(in: rect, context: context)
+
+        let bytes = pixels.bindMemory(to: UInt8.self, capacity: width * height * 4)
+        var total = 0.0
+        for i in 0 ..< (width * height) {
+            let o = i * 4
+            // Rec. 601 luma, the same weighting NSColor.brightnessComponent uses.
+            total += 0.299 * Double(bytes[o]) + 0.587 * Double(bytes[o + 1]) + 0.114 * Double(bytes[o + 2])
+        }
+        return CGFloat(total / Double(width * height) / 255.0)
+    }
+}
