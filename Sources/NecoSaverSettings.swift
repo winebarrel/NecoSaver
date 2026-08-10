@@ -18,9 +18,8 @@ struct NecoSaverSettings: Equatable {
     var speed: Double
     /// Draw `picturePath` behind the cats rather than the plain black.
     var pictureEnabled: Bool
-    /// The picture to draw. Seeded once with the desktop's wallpaper (see
-    /// `seedPicturePath`), an ordinary saved value from then on; empty, or naming
-    /// a file that cannot be read, leaves the black showing.
+    /// The picture to draw. Empty, or naming a file that cannot be read, leaves
+    /// the black showing.
     var picturePath: String
     /// The permission the file panel handed over for `picturePath`, kept as a
     /// bookmark. Documents, Desktop and Downloads are closed to a screen saver
@@ -34,7 +33,7 @@ struct NecoSaverSettings: Equatable {
         catCount: 1,
         size: 2.0,
         speed: 1.0,
-        pictureEnabled: true,
+        pictureEnabled: false,
         picturePath: "",
         pictureBookmark: nil,
         pawsEnabled: true,
@@ -93,17 +92,6 @@ struct NecoSaverSettings: Equatable {
         adjusted.size = min(size, 1.0)
         adjusted.catCount = min(catCount, 2)
         return adjusted
-    }
-
-    /// Fills in the picture on first run, when nothing has been chosen yet: the
-    /// desktop's own wallpaper stands in, and is written down. From then on it is
-    /// an ordinary saved value — changing the wallpaper later leaves the backdrop
-    /// alone, and clearing the field leaves the black.
-    mutating func seedPicturePath(with path: String) {
-        guard picturePath.isEmpty, !path.isEmpty, let store = Self.store else { return }
-        picturePath = path
-        store.set(path, forKey: Key.picturePath)
-        store.synchronize()
     }
 
     func save() {

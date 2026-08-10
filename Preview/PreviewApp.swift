@@ -119,7 +119,6 @@ enum PreviewApp {
         if let speed = options.speed {
             settings.speed = speed
         }
-        settings.seedPicturePath(with: Wallpaper.desktopPicturePath(for: nil) ?? "")
         if let picture = options.picture {
             settings.picturePath = picture
         }

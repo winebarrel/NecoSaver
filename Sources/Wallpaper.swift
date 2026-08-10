@@ -29,16 +29,15 @@ struct Wallpaper {
     ///
     /// Laid out as Fill Screen, except when it happens to be the very picture the
     /// desktop is showing — then the desktop's own scaling, clipping and fill
-    /// colour apply, and the backdrop matches what was on screen a moment earlier.
-    /// That is the usual case, since the path is seeded with the wallpaper.
+    /// colour apply, and the backdrop matches the desktop underneath it.
     static func picture(atPath path: String, bookmark: Data?, on screen: NSScreen?) -> Wallpaper? {
         guard !path.isEmpty else { return nil }
 
         // The bookmark first: it carries the permission the file panel granted,
         // and that is the only way into Documents, Desktop and Downloads. A bare
-        // path reaches everywhere else — a picture seeded from the wallpaper, or
-        // one typed into the field — so it stands in when there is no bookmark,
-        // or when the bookmark no longer resolves.
+        // path reaches everywhere else — a path typed into the field — so it
+        // stands in when there is no bookmark, or the bookmark no longer
+        // resolves.
         if let bookmark, let url = url(from: bookmark) {
             let scoped = url.startAccessingSecurityScopedResource()
             defer {
@@ -85,19 +84,6 @@ struct Wallpaper {
             allowsClipping: options[.allowClipping] as? Bool ?? true,
             fillColor: options[.fillColor] as? NSColor ?? .black
         )
-    }
-
-    /// The path of the wallpaper on `screen`, or on the main display when the
-    /// caller has no window to ask. Used to seed the setting and to fill the
-    /// Options sheet's field.
-    ///
-    /// `NSWorkspace`'s wallpaper API predates WallpaperKit and only reports still
-    /// pictures. With a dynamic or video wallpaper set it hands back a placeholder
-    /// (`/System/Library/CoreServices/DefaultDesktop.heic`), which is a picture the
-    /// user never chose — hence a field they can correct.
-    static func desktopPicturePath(for screen: NSScreen?) -> String? {
-        guard let screen = screen ?? NSScreen.main else { return nil }
-        return NSWorkspace.shared.desktopImageURL(for: screen)?.path
     }
 
     /// How the desktop lays `url` out, when `url` is what the desktop is showing.
