@@ -42,6 +42,18 @@ preview:
 	$(XCODEBUILD) -scheme $(PREVIEW_SCHEME) build
 	$(PREVIEW)
 
+# The picture the screen saver list shows before it starts a live preview.
+# Rendered at 2x and downsampled, so both sizes come from one run. Where the cat
+# ends up is down to where it happened to wander, so run this until you get one
+# you like.
+.PHONY: thumbnail
+thumbnail:
+	$(XCODEBUILD) -scheme $(PREVIEW_SCHEME) build
+	$(PREVIEW) --snapshot Resources/thumbnail@2x.png \
+		--preview --size 90x58 --frames 2400 --grey --cats 1 --speed 5
+	cp Resources/thumbnail@2x.png Resources/thumbnail.png
+	sips -z 58 90 Resources/thumbnail.png >/dev/null
+
 .PHONY: lint
 lint:
 	swiftlint --strict
