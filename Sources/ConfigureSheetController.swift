@@ -220,8 +220,14 @@ final class ConfigureSheetController: NSObject {
         pictureField.stringValue = settings.picturePath
         pictureField.isEnabled = settings.pictureEnabled
         pictureButton.isEnabled = settings.pictureEnabled
-        // Asking for a picture without saying which one has no meaning, and would
-        // save a backdrop that is simply black.
+        updateConfirmEnabled()
+    }
+
+    /// Asking for a picture without saying which one has no meaning, and would
+    /// save a backdrop that is simply black. Kept apart from `refresh` so that
+    /// typing in the field can call it without the field being rewritten
+    /// underneath the cursor.
+    private func updateConfirmEnabled() {
         okButton.isEnabled = !(settings.pictureEnabled && settings.picturePath.isEmpty)
     }
 
@@ -296,5 +302,6 @@ extension ConfigureSheetController: NSTextFieldDelegate {
         // A hand-typed path is not what the panel granted, so the bookmark no
         // longer describes it.
         settings.pictureBookmark = nil
+        updateConfirmEnabled()
     }
 }
