@@ -115,7 +115,7 @@ final class NecoSaverEngine {
     /// The picture to sit the cats on, if one was supplied. Nil leaves the grey:
     /// either it was asked for, or nothing could be read.
     private var backdrop: Wallpaper? {
-        settings.backdrop == .solidGrey ? nil : wallpaper
+        settings.pictureEnabled ? wallpaper : nil
     }
 
     private func configureLitter() {

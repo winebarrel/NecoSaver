@@ -24,8 +24,9 @@ final class ConfigureSheetController: NSObject {
     private var settings = NecoSaverSettings.load()
     private let onDismiss: (_ saved: Bool) -> Void
     private var rows: [Row] = []
-    private let backdropPopUp = NSPopUpButton()
-    private let backdropLabel = NSTextField(labelWithString: "")
+    private let pictureCheckbox = NSButton(checkboxWithTitle: "Picture:", target: nil, action: nil)
+    private let pictureField = NSTextField()
+    private let pictureButton = NSButton(title: "Choose…", target: nil, action: nil)
 
     init(onDismiss: @escaping (_ saved: Bool) -> Void) {
         self.onDismiss = onDismiss
@@ -69,6 +70,9 @@ final class ConfigureSheetController: NSObject {
         let grid = NSGridView(views: makeRows())
         grid.translatesAutoresizingMaskIntoConstraints = false
         grid.column(at: 0).xPlacement = .trailing
+        // The picture row's Choose… button shares this column with the narrow value
+        // labels; right-aligning it keeps the numbers flush with the button's edge.
+        grid.column(at: 2).xPlacement = .trailing
         grid.rowSpacing = 10
         grid.columnSpacing = 10
         return grid
@@ -91,9 +95,9 @@ final class ConfigureSheetController: NSObject {
             makeRow(title: "Speed:", control: makeSlider(range: settings.speedRange),
                     describe: multiplier, read: { $0.speed },
                     write: { $0.speed = $1 }),
-            makeBackdropRow(),
-            // Named for what it controls rather than "Background", which would sit
-            // one row under "Backdrop" and mean something else.
+            makePictureRow(),
+            // Named for what it does. It is the whole backdrop only when no
+            // picture is drawn, so "Background" would overstate it.
             makeRow(title: "Grey level:", control: makeSlider(range: settings.backgroundRange),
                     describe: percent, read: { $0.background },
                     write: { $0.background = $1 }),
@@ -104,21 +108,23 @@ final class ConfigureSheetController: NSObject {
         ]
     }
 
-    /// The backdrop chooser. Outside the `Row` machinery, which speaks in doubles:
-    /// this one carries a menu selection and, alongside it, the name of the file
-    /// the user picked.
-    private func makeBackdropRow() -> [NSView] {
-        backdropPopUp.addItems(withTitles: NecoSaverSettings.Backdrop.allCases.map(\.title))
-        backdropPopUp.target = self
-        backdropPopUp.action = #selector(backdropChanged)
-        backdropPopUp.translatesAutoresizingMaskIntoConstraints = false
-        backdropPopUp.widthAnchor.constraint(equalToConstant: 220).isActive = true
+    /// The picture chooser: the checkbox stands in for the row's label, the field
+    /// holds the path, and the button fills it in from a file panel. Outside the
+    /// `Row` machinery, which speaks in doubles.
+    private func makePictureRow() -> [NSView] {
+        pictureCheckbox.target = self
+        pictureCheckbox.action = #selector(pictureEnabledChanged)
 
-        backdropLabel.lineBreakMode = .byTruncatingMiddle
-        backdropLabel.textColor = .secondaryLabelColor
-        backdropLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        pictureField.delegate = self
+        pictureField.placeholderString = "Path to a picture"
+        pictureField.lineBreakMode = .byTruncatingHead
+        pictureField.translatesAutoresizingMaskIntoConstraints = false
+        pictureField.widthAnchor.constraint(equalToConstant: 220).isActive = true
 
-        return [NSTextField(labelWithString: "Backdrop:"), backdropPopUp, backdropLabel]
+        pictureButton.target = self
+        pictureButton.action = #selector(choosePicture)
+
+        return [pictureCheckbox, pictureField, pictureButton]
     }
 
     private func makeButtons() -> NSStackView {
@@ -210,17 +216,10 @@ final class ConfigureSheetController: NSObject {
             row.control.doubleValue = value
             row.valueLabel?.stringValue = row.describe(value)
         }
-        backdropPopUp.selectItem(at: settings.backdrop.rawValue)
-        backdropLabel.stringValue = pictureName ?? ""
-    }
-
-    /// The name of the chosen picture, for the label beside the menu. Nil when
-    /// there is none to show — a different backdrop, or a file that has since gone.
-    private var pictureName: String? {
-        guard settings.backdrop == .customPicture,
-              let bookmark = settings.customPicture,
-              let url = Wallpaper.url(from: bookmark) else { return nil }
-        return url.lastPathComponent
+        pictureCheckbox.state = settings.pictureEnabled ? .on : .off
+        pictureField.stringValue = settings.picturePath
+        pictureField.isEnabled = settings.pictureEnabled
+        pictureButton.isEnabled = settings.pictureEnabled
     }
 
     // MARK: - Actions
@@ -231,36 +230,25 @@ final class ConfigureSheetController: NSObject {
         refresh()
     }
 
-    /// Choosing "Custom picture…" opens the panel every time, so the same item can
-    /// be used to swap one picture for another.
-    @objc private func backdropChanged() {
-        let previous = settings.backdrop
-        settings.backdrop = NecoSaverSettings.Backdrop(rawValue: backdropPopUp.indexOfSelectedItem) ?? previous
-
-        if settings.backdrop == .customPicture {
-            choosePicture(revertingTo: previous)
-        } else {
-            refresh()
-        }
+    @objc private func pictureEnabledChanged() {
+        settings.pictureEnabled = pictureCheckbox.state == .on
+        refresh()
     }
 
-    private func choosePicture(revertingTo previous: NecoSaverSettings.Backdrop) {
+    @objc private func choosePicture() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.prompt = "Choose"
         panel.message = "Pick a picture for the cats to walk on."
+        if !settings.picturePath.isEmpty {
+            panel.directoryURL = URL(fileURLWithPath: settings.picturePath).deletingLastPathComponent()
+        }
 
         panel.beginSheetModal(for: window) { [weak self] response in
-            guard let self else { return }
-            if response == .OK, let url = panel.url, let bookmark = Wallpaper.bookmark(for: url) {
-                settings.customPicture = bookmark
-            } else if settings.customPicture == nil {
-                // Cancelled with nothing chosen before: there is no custom picture
-                // to fall back on, so put the menu back where it was.
-                settings.backdrop = previous
-            }
+            guard let self, response == .OK, let url = panel.url else { return }
+            settings.picturePath = url.path
             refresh()
         }
     }
@@ -290,5 +278,14 @@ final class ConfigureSheetController: NSObject {
             window.orderOut(nil)
         }
         onDismiss(saved)
+    }
+}
+
+/// Keeps the path in step with the field as it is typed, so OK saves what is on
+/// screen whether or not the field was committed with Return first.
+extension ConfigureSheetController: NSTextFieldDelegate {
+    func controlTextDidChange(_ notification: Notification) {
+        guard notification.object as AnyObject? === pictureField else { return }
+        settings.picturePath = pictureField.stringValue
     }
 }

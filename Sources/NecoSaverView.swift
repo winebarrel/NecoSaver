@@ -13,7 +13,10 @@ final class NecoSaverView: ScreenSaverView {
     private var sheetController: ConfigureSheetController?
 
     override init?(frame: NSRect, isPreview: Bool) {
-        engine = NecoSaverEngine(settings: Self.settings(isPreview: isPreview))
+        // Seeding the picture wants a screen, and there is no window yet; the main
+        // display stands in until startAnimation, which is where the real one shows
+        // up. Preview thumbnails never get further than this.
+        engine = NecoSaverEngine(settings: Self.settings(isPreview: isPreview, on: nil))
         super.init(frame: frame, isPreview: isPreview)
         // The oneko idle chain counts in 60fps ticks, so ask for that rate.
         animationTimeInterval = 1.0 / 60.0
@@ -32,10 +35,10 @@ final class NecoSaverView: ScreenSaverView {
 
     override func startAnimation() {
         super.startAnimation()
-        // Picks up any change made through the configuration sheet.
-        engine.apply(Self.settings(isPreview: isPreview))
-        // By now the view is in a window, so this is the wallpaper of the display
-        // it actually covers rather than the main one's.
+        // Picks up any change made through the configuration sheet. By now the view
+        // is in a window, so the display it actually covers is the one whose
+        // wallpaper seeds an unset picture.
+        engine.apply(settings())
         loadWallpaper()
     }
 
@@ -63,7 +66,7 @@ final class NecoSaverView: ScreenSaverView {
         let controller = ConfigureSheetController { [weak self] saved in
             guard let self else { return }
             if saved {
-                engine.apply(Self.settings(isPreview: isPreview))
+                engine.apply(settings())
                 loadWallpaper()
             }
             sheetController = nil
@@ -78,8 +81,13 @@ final class NecoSaverView: ScreenSaverView {
         engine.wallpaper = Wallpaper.matching(engine.settings, on: window?.screen)
     }
 
-    private static func settings(isPreview: Bool) -> NecoSaverSettings {
-        let settings = NecoSaverSettings.load()
+    private func settings() -> NecoSaverSettings {
+        Self.settings(isPreview: isPreview, on: window?.screen)
+    }
+
+    private static func settings(isPreview: Bool, on screen: NSScreen?) -> NecoSaverSettings {
+        var settings = NecoSaverSettings.load()
+        settings.seedPicturePath(with: Wallpaper.desktopPicturePath(for: screen) ?? "")
         return isPreview ? settings.previewAdjusted : settings
     }
 }

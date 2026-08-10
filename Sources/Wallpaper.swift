@@ -1,13 +1,13 @@
 import AppKit
 
-/// The desktop picture of one display, laid out the way the system lays it out.
+/// The picture behind the cats, laid out to fill the view.
 ///
-/// Reading the file is allowed: `.saver` bundles run inside the sandbox of
+/// A plain path is enough to read one: `.saver` bundles run inside the sandbox of
 /// `legacyScreenSaver.appex`, which holds a read-only temporary exception for `/`
 /// (plus `com.apple.security.assets.pictures.read-only`), so a picture anywhere on
-/// disk opens without a security-scoped bookmark. Everything here still degrades
-/// to `nil` rather than throwing — a video wallpaper, for one, has no still frame
-/// to load — and the engine falls back to a plain grey.
+/// disk opens with no bookmark and no panel. Everything here degrades to `nil`
+/// rather than throwing — a path can name a file that has moved, or a video — and
+/// the engine falls back to a plain grey.
 @MainActor
 struct Wallpaper {
     private let image: NSImage
@@ -15,29 +15,24 @@ struct Wallpaper {
     private let allowsClipping: Bool
     private let fillColor: NSColor
 
-    /// The backdrop the settings ask for, or nil to leave the grey showing.
+    /// The picture the settings ask for, or nil to leave the grey showing.
     static func matching(_ settings: NecoSaverSettings, on screen: NSScreen?) -> Wallpaper? {
-        switch settings.backdrop {
-        case .solidGrey: nil
-        case .desktopPicture: current(for: screen)
-        case .customPicture: custom(settings.customPicture)
-        }
+        guard settings.pictureEnabled else { return nil }
+        return picture(atPath: settings.picturePath, on: screen)
     }
 
-    /// Reads the picture currently set on `screen`, or on the main display when
-    /// the caller has no window to ask.
+    /// Loads the picture at `path`.
     ///
-    /// `NSWorkspace`'s wallpaper API predates WallpaperKit and only reports still
-    /// pictures. With a dynamic or video wallpaper set it hands back a placeholder
-    /// (`/System/Library/CoreServices/DefaultDesktop.heic`) and no options at all,
-    /// which is a picture the user never chose — that is what `customPicture` is
-    /// for.
-    static func current(for screen: NSScreen?) -> Wallpaper? {
-        guard let screen = screen ?? NSScreen.main,
-              let url = NSWorkspace.shared.desktopImageURL(for: screen),
-              let image = NSImage(contentsOf: url) else { return nil }
+    /// Laid out as Fill Screen, except when it happens to be the very picture the
+    /// desktop is showing — then the desktop's own scaling, clipping and fill
+    /// colour apply, and the backdrop matches what was on screen a moment earlier.
+    /// That is the usual case, since the path is seeded with the wallpaper.
+    static func picture(atPath path: String, on screen: NSScreen?) -> Wallpaper? {
+        guard !path.isEmpty else { return nil }
+        let url = URL(fileURLWithPath: path)
+        guard let image = NSImage(contentsOf: url) else { return nil }
 
-        let options = NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:]
+        let options = desktopOptions(for: url, on: screen)
         let raw = options[.imageScaling] as? UInt ?? UInt(NSImageScaling.scaleProportionallyUpOrDown.rawValue)
         return Wallpaper(
             image: image,
@@ -47,45 +42,27 @@ struct Wallpaper {
         )
     }
 
-    /// Reads the picture chosen through the Options sheet.
+    /// The path of the wallpaper on `screen`, or on the main display when the
+    /// caller has no window to ask. Used to seed the setting and to fill the
+    /// Options sheet's field.
     ///
-    /// There are no system layout options for a picture the desktop knows nothing
-    /// about, so it is laid out as Fill Screen — the setting most desktops use.
-    static func custom(_ bookmark: Data?) -> Wallpaper? {
-        guard let bookmark, let url = url(from: bookmark) else { return nil }
-
-        // No-op for a plain bookmark, which is what a non-sandboxed host produces;
-        // the read succeeds either way, since legacyScreenSaver.appex can read
-        // anywhere. Balanced regardless, as the documentation insists.
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer {
-            if scoped {
-                url.stopAccessingSecurityScopedResource()
-            }
-        }
-
-        guard let image = NSImage(contentsOf: url) else { return nil }
-        return Wallpaper(image: image, scaling: .scaleProportionallyUpOrDown,
-                         allowsClipping: true, fillColor: .black)
+    /// `NSWorkspace`'s wallpaper API predates WallpaperKit and only reports still
+    /// pictures. With a dynamic or video wallpaper set it hands back a placeholder
+    /// (`/System/Library/CoreServices/DefaultDesktop.heic`), which is a picture the
+    /// user never chose — hence a field they can correct.
+    static func desktopPicturePath(for screen: NSScreen?) -> String? {
+        guard let screen = screen ?? NSScreen.main else { return nil }
+        return NSWorkspace.shared.desktopImageURL(for: screen)?.path
     }
 
-    /// A bookmark for a picture the user just chose, for `NecoSaverSettings` to
-    /// keep. Security-scoped where the host is sandboxed enough to make one — the
-    /// preview app is not — and a plain bookmark otherwise.
-    static func bookmark(for url: URL) -> Data? {
-        if let scoped = try? url.bookmarkData(options: .withSecurityScope) {
-            return scoped
-        }
-        return try? url.bookmarkData()
-    }
-
-    /// Resolves a bookmark from either flavour, ignoring staleness: a stale
-    /// bookmark still names the file, and this side only ever reads.
-    static func url(from bookmark: Data) -> URL? {
-        var stale = false
-        let scoped = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope,
-                              relativeTo: nil, bookmarkDataIsStale: &stale)
-        return scoped ?? (try? URL(resolvingBookmarkData: bookmark, relativeTo: nil, bookmarkDataIsStale: &stale))
+    /// How the desktop lays `url` out, when `url` is what the desktop is showing.
+    private static func desktopOptions(
+        for url: URL, on screen: NSScreen?
+    ) -> [NSWorkspace.DesktopImageOptionKey: Any] {
+        guard let screen = screen ?? NSScreen.main,
+              let current = NSWorkspace.shared.desktopImageURL(for: screen),
+              current.standardizedFileURL == url.standardizedFileURL else { return [:] }
+        return NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:]
     }
 
     func draw(in rect: CGRect, context: CGContext) {

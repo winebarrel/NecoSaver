@@ -11,25 +11,6 @@ struct NecoSaverSettings: Equatable {
     /// Must match `CFBundleIdentifier` in `Sources/Info.plist`.
     static let moduleName = "jp.winebarrel.NecoSaver"
 
-    /// What the cats walk on.
-    enum Backdrop: Int, CaseIterable {
-        case solidGrey = 0
-        /// The display's own wallpaper, as reported by `NSWorkspace`. That API
-        /// predates WallpaperKit and only knows about still pictures: with a
-        /// dynamic or video wallpaper set it answers with a placeholder, which is
-        /// why `customPicture` exists.
-        case desktopPicture = 1
-        case customPicture = 2
-
-        var title: String {
-            switch self {
-            case .solidGrey: "Solid grey"
-            case .desktopPicture: "Desktop picture"
-            case .customPicture: "Custom picture…"
-            }
-        }
-    }
-
     var catCount: Int
     /// Sprite scale. The oneko bitmaps are 32x32, so 2.0 draws a 64pt cat — the
     /// size Neco itself uses.
@@ -39,10 +20,12 @@ struct NecoSaverSettings: Equatable {
     /// white body, so it reads at either end; the litter marks flip to suit. Used
     /// whenever no picture is drawn, either by choice or because none could be read.
     var background: Double
-    var backdrop: Backdrop
-    /// Bookmark to the picture chosen through the Options sheet. A bookmark rather
-    /// than a path so that renaming or moving the file does not break the backdrop.
-    var customPicture: Data?
+    /// Draw `picturePath` behind the cats rather than the flat grey.
+    var pictureEnabled: Bool
+    /// The picture to draw. Seeded once with the desktop's wallpaper (see
+    /// `seedPicturePath`), an ordinary saved value from then on; empty, or naming
+    /// a file that cannot be read, leaves the grey showing.
+    var picturePath: String
     var pawsEnabled: Bool
     var scratchEnabled: Bool
 
@@ -51,8 +34,8 @@ struct NecoSaverSettings: Equatable {
         size: 2.0,
         speed: 1.0,
         background: 0.0,
-        backdrop: .desktopPicture,
-        customPicture: nil,
+        pictureEnabled: true,
+        picturePath: "",
         pawsEnabled: true,
         scratchEnabled: true
     )
@@ -67,8 +50,8 @@ struct NecoSaverSettings: Equatable {
         static let size = "size"
         static let speed = "speed"
         static let background = "background"
-        static let backdrop = "backdrop"
-        static let customPicture = "customPicture"
+        static let pictureEnabled = "pictureEnabled"
+        static let picturePath = "picturePath"
         static let pawsEnabled = "pawsEnabled"
         static let scratchEnabled = "scratchEnabled"
     }
@@ -80,7 +63,8 @@ struct NecoSaverSettings: Equatable {
             Key.size: standard.size,
             Key.speed: standard.speed,
             Key.background: standard.background,
-            Key.backdrop: standard.backdrop.rawValue,
+            Key.pictureEnabled: standard.pictureEnabled,
+            Key.picturePath: standard.picturePath,
             Key.pawsEnabled: standard.pawsEnabled,
             Key.scratchEnabled: standard.scratchEnabled,
         ])
@@ -96,8 +80,8 @@ struct NecoSaverSettings: Equatable {
             size: sizeRange.clamping(store.double(forKey: Key.size)),
             speed: speedRange.clamping(store.double(forKey: Key.speed)),
             background: backgroundRange.clamping(store.double(forKey: Key.background)),
-            backdrop: Backdrop(rawValue: store.integer(forKey: Key.backdrop)) ?? standard.backdrop,
-            customPicture: store.data(forKey: Key.customPicture),
+            pictureEnabled: store.bool(forKey: Key.pictureEnabled),
+            picturePath: store.string(forKey: Key.picturePath) ?? standard.picturePath,
             pawsEnabled: store.bool(forKey: Key.pawsEnabled),
             scratchEnabled: store.bool(forKey: Key.scratchEnabled)
         )
@@ -112,18 +96,25 @@ struct NecoSaverSettings: Equatable {
         return adjusted
     }
 
+    /// Fills in the picture on first run, when nothing has been chosen yet: the
+    /// desktop's own wallpaper stands in, and is written down. From then on it is
+    /// an ordinary saved value — changing the wallpaper later leaves the backdrop
+    /// alone, and clearing the field leaves the grey.
+    mutating func seedPicturePath(with path: String) {
+        guard picturePath.isEmpty, !path.isEmpty, let store = Self.store else { return }
+        picturePath = path
+        store.set(path, forKey: Key.picturePath)
+        store.synchronize()
+    }
+
     func save() {
         guard let store = Self.store else { return }
         store.set(catCount, forKey: Key.catCount)
         store.set(size, forKey: Key.size)
         store.set(speed, forKey: Key.speed)
         store.set(background, forKey: Key.background)
-        store.set(backdrop.rawValue, forKey: Key.backdrop)
-        if let customPicture {
-            store.set(customPicture, forKey: Key.customPicture)
-        } else {
-            store.removeObject(forKey: Key.customPicture)
-        }
+        store.set(pictureEnabled, forKey: Key.pictureEnabled)
+        store.set(picturePath, forKey: Key.picturePath)
         store.set(pawsEnabled, forKey: Key.pawsEnabled)
         store.set(scratchEnabled, forKey: Key.scratchEnabled)
         store.synchronize()
