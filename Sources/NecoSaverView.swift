@@ -76,7 +76,7 @@ final class NecoSaverView: ScreenSaverView {
     }
 
     /// Reads a picture only when one is going to be drawn — decoding one costs
-    /// several megabytes that a grey backdrop has no use for.
+    /// several megabytes that a black backdrop has no use for.
     private func loadWallpaper() {
         engine.wallpaper = Wallpaper.matching(engine.settings, on: window?.screen)
     }

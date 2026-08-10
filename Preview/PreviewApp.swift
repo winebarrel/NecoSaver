@@ -16,7 +16,7 @@ import AppKit
 ///     NecoSaverPreview --snapshot out.png --cats 5  # override the saved cat count
 ///     NecoSaverPreview --snapshot out.png --speed 4 # override the saved speed
 ///     NecoSaverPreview --snapshot out.png --picture pic.png # override the backdrop
-///     NecoSaverPreview --snapshot out.png --grey    # ... or leave the grey showing
+///     NecoSaverPreview --snapshot out.png --no-picture # ... or leave the black
 ///     NecoSaverPreview --snapshot out.png --options # render the Options sheet instead
 ///
 /// `--size` is in points; snapshots are written at 2x, as on a Retina display.
@@ -123,7 +123,7 @@ enum PreviewApp {
         if let picture = options.picture {
             settings.picturePath = picture
         }
-        if options.grey {
+        if options.noPicture {
             settings.pictureEnabled = false
         }
 
@@ -217,7 +217,7 @@ private struct Options {
     var cats: Int?
     var speed: Double?
     var picture: String?
-    var grey = false
+    var noPicture = false
 
     init(_ arguments: some Sequence<String>) throws {
         var explicitSize = false
@@ -228,8 +228,8 @@ private struct Options {
                 showOptions = true
             case "--preview":
                 isPreview = true
-            case "--grey":
-                grey = true
+            case "--no-picture":
+                noPicture = true
             case "--snapshot", "--frames", "--size", "--cats", "--speed", "--picture":
                 let raw = try Self.value(after: argument, from: &iterator)
                 try set(argument, to: raw, explicitSize: &explicitSize)

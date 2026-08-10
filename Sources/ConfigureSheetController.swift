@@ -86,7 +86,6 @@ final class ConfigureSheetController: NSObject {
         let integer: (Double) -> String = { String(Int($0.rounded())) }
         let multiplier: (Double) -> String = { String(format: "%.2f×", $0) }
         let points: (Double) -> String = { String(format: "%.0f pt", $0 * Double(Sprites.width)) }
-        let percent: (Double) -> String = { String(format: "%.0f%%", $0 * 100) }
         let settings = NecoSaverSettings.self
 
         return [
@@ -100,11 +99,6 @@ final class ConfigureSheetController: NSObject {
                     describe: multiplier, read: { $0.speed },
                     write: { $0.speed = $1 }),
             makePictureRow(),
-            // Named for what it does. It is the whole backdrop only when no
-            // picture is drawn, so "Background" would overstate it.
-            makeRow(title: "Grey level:", control: makeSlider(range: settings.backgroundRange),
-                    describe: percent, read: { $0.background },
-                    write: { $0.background = $1 }),
             makeCheckboxRow(title: "Paw prints", read: { $0.pawsEnabled },
                             write: { $0.pawsEnabled = $1 }),
             makeCheckboxRow(title: "Scratch marks", read: { $0.scratchEnabled },

@@ -32,7 +32,7 @@ final class LitterField {
     /// How much bigger than Neco's own cat these marks belong to (Tuning.unit), so
     /// the mess grows with the sprite.
     var unit: CGFloat = 1
-    /// Mark colour, picked against the background by the engine.
+    /// Mark colour, picked against the backdrop by the engine.
     var ink: NSColor = .black
 
     private var marks: [Mark] = []
