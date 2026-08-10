@@ -17,18 +17,35 @@ random point instead of the pointer.
 | Cats | 1 | 1–8 | Cats on screen. Each one wanders on its own. |
 | Size | 64 pt | 32–192 pt | Sprite scale. The oneko bitmaps are 32×32, so 64 pt is the 2× cat Neco itself draws. Walking speed and the size of the mess scale with it. |
 | Speed | 1.00× | 0.2–3.0 | |
-| Background | 0% | 0–100% | Grey level behind the cat, when no desktop picture is drawn. |
-| Desktop picture | on | | Use the display's own wallpaper as the backdrop, laid out the way the desktop lays it out — Fill Screen, Fit to Screen, Stretch or Centre, fill colour and all. Falls back to the grey when there is no still picture to read. |
+| Picture | on, your wallpaper | | The picture the cats walk on, by path. Type one, or press `Choose…`. Turn it off, or empty the field, for the grey. |
+| Grey level | 0% | 0–100% | The colour behind the cats when no picture is drawn, either by choice or because the path could not be read. |
 | Paw prints | on | | Dropped while running; fade out after 12 s. |
 | Scratch marks | on | | Dropped while the cat works its claws; fade out after 20 s. |
 
+The picture starts out as whatever the desktop's wallpaper is on first run, and is
+an ordinary saved setting from then on: changing your wallpaper later leaves the
+saver alone. When the two happen to be the same file the desktop's own layout
+applies — Fill Screen, Fit to Screen, Stretch or Centre, fill colour and all — and
+any other picture is laid out as Fill Screen.
+
 Paw prints and scratch marks are inked light or dark against whatever the backdrop
-turns out to be, so they stay visible over a black screen and a bright wallpaper
+turns out to be, so they stay visible over a black screen and a bright picture
 alike.
 
-Note that this is the wallpaper *picture*, not the live desktop: a screen saver is
-a window covering the screen at `CGShieldingWindowLevel()`, so nothing below it can
-show through. Windows, icons and the menu bar are not part of it.
+### Dynamic and video wallpapers
+
+The path is seeded from `NSWorkspace.desktopImageURL(for:)`, which predates
+WallpaperKit and only knows about still pictures. With a dynamic or video wallpaper
+set — anything from the `com.apple.NeptuneOneExtension` provider — it answers with
+a placeholder, `/System/Library/CoreServices/DefaultDesktop.heic`, and no layout
+options. No public API reports those wallpapers, so if the field starts out naming
+that file, point it at a picture you actually want.
+
+### Not the live desktop
+
+This is the wallpaper *picture*. A screen saver is a window covering the screen at
+`CGShieldingWindowLevel()`, so nothing below it can show through: windows, icons
+and the menu bar are not part of it, and no amount of transparency changes that.
 
 Settings are stored per user through `ScreenSaverDefaults` under
 `jp.winebarrel.NecoSaver`.
@@ -62,7 +79,8 @@ NecoSaverPreview --snapshot out.png --frames 900 --size 1920x1080
 NecoSaverPreview --snapshot out.png --preview # as the System Settings thumbnail
 NecoSaverPreview --snapshot out.png --cats 5  # override the saved cat count
 NecoSaverPreview --snapshot out.png --speed 4 # override the saved speed
-NecoSaverPreview --snapshot out.png --wallpaper off # ... and the backdrop
+NecoSaverPreview --snapshot out.png --picture pic.png # override the backdrop
+NecoSaverPreview --snapshot out.png --grey    # ... or leave the grey showing
 NecoSaverPreview --snapshot out.png --options # render the Options sheet instead
 ```
 

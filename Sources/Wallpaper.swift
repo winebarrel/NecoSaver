@@ -1,13 +1,13 @@
 import AppKit
 
-/// The desktop picture of one display, laid out the way the system lays it out.
+/// The picture behind the cats, laid out to fill the view.
 ///
-/// Reading the file is allowed: `.saver` bundles run inside the sandbox of
+/// A plain path is enough to read one: `.saver` bundles run inside the sandbox of
 /// `legacyScreenSaver.appex`, which holds a read-only temporary exception for `/`
 /// (plus `com.apple.security.assets.pictures.read-only`), so a picture anywhere on
-/// disk opens without a security-scoped bookmark. Everything here still degrades
-/// to `nil` rather than throwing — a video wallpaper, for one, has no still frame
-/// to load — and the engine falls back to a plain grey.
+/// disk opens with no bookmark and no panel. Everything here degrades to `nil`
+/// rather than throwing — a path can name a file that has moved, or a video — and
+/// the engine falls back to a plain grey.
 @MainActor
 struct Wallpaper {
     private let image: NSImage
@@ -15,14 +15,24 @@ struct Wallpaper {
     private let allowsClipping: Bool
     private let fillColor: NSColor
 
-    /// Reads the picture currently set on `screen`, or on the main display when
-    /// the caller has no window to ask.
-    static func current(for screen: NSScreen?) -> Wallpaper? {
-        guard let screen = screen ?? NSScreen.main,
-              let url = NSWorkspace.shared.desktopImageURL(for: screen),
-              let image = NSImage(contentsOf: url) else { return nil }
+    /// The picture the settings ask for, or nil to leave the grey showing.
+    static func matching(_ settings: NecoSaverSettings, on screen: NSScreen?) -> Wallpaper? {
+        guard settings.pictureEnabled else { return nil }
+        return picture(atPath: settings.picturePath, on: screen)
+    }
 
-        let options = NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:]
+    /// Loads the picture at `path`.
+    ///
+    /// Laid out as Fill Screen, except when it happens to be the very picture the
+    /// desktop is showing — then the desktop's own scaling, clipping and fill
+    /// colour apply, and the backdrop matches what was on screen a moment earlier.
+    /// That is the usual case, since the path is seeded with the wallpaper.
+    static func picture(atPath path: String, on screen: NSScreen?) -> Wallpaper? {
+        guard !path.isEmpty else { return nil }
+        let url = URL(fileURLWithPath: path)
+        guard let image = NSImage(contentsOf: url) else { return nil }
+
+        let options = desktopOptions(for: url, on: screen)
         let raw = options[.imageScaling] as? UInt ?? UInt(NSImageScaling.scaleProportionallyUpOrDown.rawValue)
         return Wallpaper(
             image: image,
@@ -30,6 +40,29 @@ struct Wallpaper {
             allowsClipping: options[.allowClipping] as? Bool ?? true,
             fillColor: options[.fillColor] as? NSColor ?? .black
         )
+    }
+
+    /// The path of the wallpaper on `screen`, or on the main display when the
+    /// caller has no window to ask. Used to seed the setting and to fill the
+    /// Options sheet's field.
+    ///
+    /// `NSWorkspace`'s wallpaper API predates WallpaperKit and only reports still
+    /// pictures. With a dynamic or video wallpaper set it hands back a placeholder
+    /// (`/System/Library/CoreServices/DefaultDesktop.heic`), which is a picture the
+    /// user never chose — hence a field they can correct.
+    static func desktopPicturePath(for screen: NSScreen?) -> String? {
+        guard let screen = screen ?? NSScreen.main else { return nil }
+        return NSWorkspace.shared.desktopImageURL(for: screen)?.path
+    }
+
+    /// How the desktop lays `url` out, when `url` is what the desktop is showing.
+    private static func desktopOptions(
+        for url: URL, on screen: NSScreen?
+    ) -> [NSWorkspace.DesktopImageOptionKey: Any] {
+        guard let screen = screen ?? NSScreen.main,
+              let current = NSWorkspace.shared.desktopImageURL(for: screen),
+              current.standardizedFileURL == url.standardizedFileURL else { return [:] }
+        return NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:]
     }
 
     func draw(in rect: CGRect, context: CGContext) {

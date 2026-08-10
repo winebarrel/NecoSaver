@@ -112,9 +112,10 @@ final class NecoSaverEngine {
         Tuning(scale: settings.size, speedFactor: settings.speed)
     }
 
-    /// The wallpaper, if one was supplied and wanted.
+    /// The picture to sit the cats on, if one was supplied. Nil leaves the grey:
+    /// either it was asked for, or nothing could be read.
     private var backdrop: Wallpaper? {
-        settings.wallpaperEnabled ? wallpaper : nil
+        settings.pictureEnabled ? wallpaper : nil
     }
 
     private func configureLitter() {

@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// The "Options…" sheet, built in code.
 ///
@@ -23,6 +24,9 @@ final class ConfigureSheetController: NSObject {
     private var settings = NecoSaverSettings.load()
     private let onDismiss: (_ saved: Bool) -> Void
     private var rows: [Row] = []
+    private let pictureCheckbox = NSButton(checkboxWithTitle: "Picture:", target: nil, action: nil)
+    private let pictureField = NSTextField()
+    private let pictureButton = NSButton(title: "Choose…", target: nil, action: nil)
 
     init(onDismiss: @escaping (_ saved: Bool) -> Void) {
         self.onDismiss = onDismiss
@@ -66,6 +70,9 @@ final class ConfigureSheetController: NSObject {
         let grid = NSGridView(views: makeRows())
         grid.translatesAutoresizingMaskIntoConstraints = false
         grid.column(at: 0).xPlacement = .trailing
+        // The picture row's Choose… button shares this column with the narrow value
+        // labels; right-aligning it keeps the numbers flush with the button's edge.
+        grid.column(at: 2).xPlacement = .trailing
         grid.rowSpacing = 10
         grid.columnSpacing = 10
         return grid
@@ -88,16 +95,36 @@ final class ConfigureSheetController: NSObject {
             makeRow(title: "Speed:", control: makeSlider(range: settings.speedRange),
                     describe: multiplier, read: { $0.speed },
                     write: { $0.speed = $1 }),
-            makeRow(title: "Background:", control: makeSlider(range: settings.backgroundRange),
+            makePictureRow(),
+            // Named for what it does. It is the whole backdrop only when no
+            // picture is drawn, so "Background" would overstate it.
+            makeRow(title: "Grey level:", control: makeSlider(range: settings.backgroundRange),
                     describe: percent, read: { $0.background },
                     write: { $0.background = $1 }),
-            makeCheckboxRow(title: "Desktop picture", read: { $0.wallpaperEnabled },
-                            write: { $0.wallpaperEnabled = $1 }),
             makeCheckboxRow(title: "Paw prints", read: { $0.pawsEnabled },
                             write: { $0.pawsEnabled = $1 }),
             makeCheckboxRow(title: "Scratch marks", read: { $0.scratchEnabled },
                             write: { $0.scratchEnabled = $1 }),
         ]
+    }
+
+    /// The picture chooser: the checkbox stands in for the row's label, the field
+    /// holds the path, and the button fills it in from a file panel. Outside the
+    /// `Row` machinery, which speaks in doubles.
+    private func makePictureRow() -> [NSView] {
+        pictureCheckbox.target = self
+        pictureCheckbox.action = #selector(pictureEnabledChanged)
+
+        pictureField.delegate = self
+        pictureField.placeholderString = "Path to a picture"
+        pictureField.lineBreakMode = .byTruncatingHead
+        pictureField.translatesAutoresizingMaskIntoConstraints = false
+        pictureField.widthAnchor.constraint(equalToConstant: 220).isActive = true
+
+        pictureButton.target = self
+        pictureButton.action = #selector(choosePicture)
+
+        return [pictureCheckbox, pictureField, pictureButton]
     }
 
     private func makeButtons() -> NSStackView {
@@ -189,6 +216,10 @@ final class ConfigureSheetController: NSObject {
             row.control.doubleValue = value
             row.valueLabel?.stringValue = row.describe(value)
         }
+        pictureCheckbox.state = settings.pictureEnabled ? .on : .off
+        pictureField.stringValue = settings.picturePath
+        pictureField.isEnabled = settings.pictureEnabled
+        pictureButton.isEnabled = settings.pictureEnabled
     }
 
     // MARK: - Actions
@@ -197,6 +228,29 @@ final class ConfigureSheetController: NSObject {
         guard let row = rows.first(where: { $0.control === sender }) else { return }
         row.write(&settings, sender.doubleValue)
         refresh()
+    }
+
+    @objc private func pictureEnabledChanged() {
+        settings.pictureEnabled = pictureCheckbox.state == .on
+        refresh()
+    }
+
+    @objc private func choosePicture() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.prompt = "Choose"
+        panel.message = "Pick a picture for the cats to walk on."
+        if !settings.picturePath.isEmpty {
+            panel.directoryURL = URL(fileURLWithPath: settings.picturePath).deletingLastPathComponent()
+        }
+
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            settings.picturePath = url.path
+            refresh()
+        }
     }
 
     @objc private func restoreDefaults() {
@@ -224,5 +278,14 @@ final class ConfigureSheetController: NSObject {
             window.orderOut(nil)
         }
         onDismiss(saved)
+    }
+}
+
+/// Keeps the path in step with the field as it is typed, so OK saves what is on
+/// screen whether or not the field was committed with Return first.
+extension ConfigureSheetController: NSTextFieldDelegate {
+    func controlTextDidChange(_ notification: Notification) {
+        guard notification.object as AnyObject? === pictureField else { return }
+        settings.picturePath = pictureField.stringValue
     }
 }
