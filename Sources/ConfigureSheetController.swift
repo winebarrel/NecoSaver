@@ -27,6 +27,7 @@ final class ConfigureSheetController: NSObject {
     private let pictureCheckbox = NSButton(checkboxWithTitle: "Picture:", target: nil, action: nil)
     private let pictureField = NSTextField()
     private let pictureButton = NSButton(title: "Choose…", target: nil, action: nil)
+    private let okButton = NSButton(title: "OK", target: nil, action: nil)
 
     init(onDismiss: @escaping (_ saved: Bool) -> Void) {
         self.onDismiss = onDismiss
@@ -130,14 +131,15 @@ final class ConfigureSheetController: NSObject {
                                action: #selector(restoreDefaults))
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel))
         cancel.keyEquivalent = "\u{1b}"
-        let ok = NSButton(title: "OK", target: self, action: #selector(confirm))
-        ok.keyEquivalent = "\r"
+        okButton.target = self
+        okButton.action = #selector(confirm)
+        okButton.keyEquivalent = "\r"
 
         let buttons = NSStackView()
         buttons.orientation = .horizontal
         buttons.spacing = 12
         buttons.setViews([restore], in: .leading)
-        buttons.setViews([cancel, ok], in: .trailing)
+        buttons.setViews([cancel, okButton], in: .trailing)
         return buttons
     }
 
@@ -218,6 +220,15 @@ final class ConfigureSheetController: NSObject {
         pictureField.stringValue = settings.picturePath
         pictureField.isEnabled = settings.pictureEnabled
         pictureButton.isEnabled = settings.pictureEnabled
+        updateConfirmEnabled()
+    }
+
+    /// Asking for a picture without saying which one has no meaning, and would
+    /// save a backdrop that is simply black. Kept apart from `refresh` so that
+    /// typing in the field can call it without the field being rewritten
+    /// underneath the cursor.
+    private func updateConfirmEnabled() {
+        okButton.isEnabled = !(settings.pictureEnabled && settings.picturePath.isEmpty)
     }
 
     // MARK: - Actions
@@ -247,6 +258,9 @@ final class ConfigureSheetController: NSObject {
         panel.beginSheetModal(for: window) { [weak self] response in
             guard let self, response == .OK, let url = panel.url else { return }
             settings.picturePath = url.path
+            // Choosing it here is what grants access to it; the bookmark is how
+            // that survives into the run that draws it.
+            settings.pictureBookmark = Wallpaper.bookmark(for: url)
             refresh()
         }
     }
@@ -285,5 +299,9 @@ extension ConfigureSheetController: NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
         guard notification.object as AnyObject? === pictureField else { return }
         settings.picturePath = pictureField.stringValue
+        // A hand-typed path is not what the panel granted, so the bookmark no
+        // longer describes it.
+        settings.pictureBookmark = nil
+        updateConfirmEnabled()
     }
 }

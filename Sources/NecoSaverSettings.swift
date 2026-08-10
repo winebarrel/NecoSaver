@@ -18,10 +18,14 @@ struct NecoSaverSettings: Equatable {
     var speed: Double
     /// Draw `picturePath` behind the cats rather than the plain black.
     var pictureEnabled: Bool
-    /// The picture to draw. Seeded once with the desktop's wallpaper (see
-    /// `seedPicturePath`), an ordinary saved value from then on; empty, or naming
-    /// a file that cannot be read, leaves the black showing.
+    /// The picture to draw. Empty, or naming a file that cannot be read, leaves
+    /// the black showing.
     var picturePath: String
+    /// The permission the file panel handed over for `picturePath`, kept as a
+    /// bookmark. Documents, Desktop and Downloads are closed to a screen saver
+    /// otherwise: a path alone is refused there however the file was chosen, and
+    /// this is what reopens it.
+    var pictureBookmark: Data?
     var pawsEnabled: Bool
     var scratchEnabled: Bool
 
@@ -29,8 +33,9 @@ struct NecoSaverSettings: Equatable {
         catCount: 1,
         size: 2.0,
         speed: 1.0,
-        pictureEnabled: true,
+        pictureEnabled: false,
         picturePath: "",
+        pictureBookmark: nil,
         pawsEnabled: true,
         scratchEnabled: true
     )
@@ -45,6 +50,7 @@ struct NecoSaverSettings: Equatable {
         static let speed = "speed"
         static let pictureEnabled = "pictureEnabled"
         static let picturePath = "picturePath"
+        static let pictureBookmark = "pictureBookmark"
         static let pawsEnabled = "pawsEnabled"
         static let scratchEnabled = "scratchEnabled"
     }
@@ -73,6 +79,7 @@ struct NecoSaverSettings: Equatable {
             speed: speedRange.clamping(store.double(forKey: Key.speed)),
             pictureEnabled: store.bool(forKey: Key.pictureEnabled),
             picturePath: store.string(forKey: Key.picturePath) ?? standard.picturePath,
+            pictureBookmark: store.data(forKey: Key.pictureBookmark),
             pawsEnabled: store.bool(forKey: Key.pawsEnabled),
             scratchEnabled: store.bool(forKey: Key.scratchEnabled)
         )
@@ -87,17 +94,6 @@ struct NecoSaverSettings: Equatable {
         return adjusted
     }
 
-    /// Fills in the picture on first run, when nothing has been chosen yet: the
-    /// desktop's own wallpaper stands in, and is written down. From then on it is
-    /// an ordinary saved value — changing the wallpaper later leaves the backdrop
-    /// alone, and clearing the field leaves the black.
-    mutating func seedPicturePath(with path: String) {
-        guard picturePath.isEmpty, !path.isEmpty, let store = Self.store else { return }
-        picturePath = path
-        store.set(path, forKey: Key.picturePath)
-        store.synchronize()
-    }
-
     func save() {
         guard let store = Self.store else { return }
         store.set(catCount, forKey: Key.catCount)
@@ -105,6 +101,11 @@ struct NecoSaverSettings: Equatable {
         store.set(speed, forKey: Key.speed)
         store.set(pictureEnabled, forKey: Key.pictureEnabled)
         store.set(picturePath, forKey: Key.picturePath)
+        if let pictureBookmark {
+            store.set(pictureBookmark, forKey: Key.pictureBookmark)
+        } else {
+            store.removeObject(forKey: Key.pictureBookmark)
+        }
         store.set(pawsEnabled, forKey: Key.pawsEnabled)
         store.set(scratchEnabled, forKey: Key.scratchEnabled)
         store.synchronize()

@@ -19,15 +19,17 @@ random point instead of the pointer.
 | Cats | 1 | 1–8 | Cats on screen. Each one wanders on its own. |
 | Size | 64 pt | 32–192 pt | How big the cat is drawn. Walking speed and the size of the mess scale with it. |
 | Speed | 1.00× | 0.2–3.0 | |
-| Picture | on, your wallpaper | | The picture the cats walk on, by path. Type one, or press `Choose…`. Turn it off, or empty the field, for a plain black screen. |
+| Picture | off | | A picture for the cats to walk on. Tick it, then press `Choose…` or type a path. Left off, the screen is plain black. |
 | Paw prints | on | | Dropped while running; fade out after 12 s. |
 | Scratch marks | on | | Dropped while the cat works its claws; fade out after 20 s. |
 
-The picture starts out as whatever the desktop's wallpaper is on first run, and is
-an ordinary saved setting from then on: changing your wallpaper later leaves the
-saver alone. When the two happen to be the same file the desktop's own layout
-applies — Fill Screen, Fit to Screen, Stretch or Centre, fill colour and all — and
-any other picture is laid out as Fill Screen.
+Pictures in Documents, Desktop and Downloads are closed to a screen saver unless
+you pick them with `Choose…`: choosing a file is what grants access to it, and
+that is remembered. A path typed by hand reaches anywhere else.
+
+A picture that happens to be your current wallpaper is laid out the way the
+desktop lays it out — Fill Screen, Fit to Screen, Stretch or Centre, fill colour
+and all. Anything else is laid out as Fill Screen.
 
 Paw prints and scratch marks are inked light or dark against whatever the backdrop
 turns out to be, so they stay visible over a black screen and a bright picture
