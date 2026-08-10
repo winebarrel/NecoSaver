@@ -17,8 +17,7 @@ random point instead of the pointer.
 | Cats | 1 | 1–8 | Cats on screen. Each one wanders on its own. |
 | Size | 64 pt | 32–192 pt | How big the cat is drawn. Walking speed and the size of the mess scale with it. |
 | Speed | 1.00× | 0.2–3.0 | |
-| Picture | on, your wallpaper | | The picture the cats walk on, by path. Type one, or press `Choose…`. Turn it off, or empty the field, for the grey. |
-| Grey level | 0% | 0–100% | The colour behind the cats when no picture is drawn, either by choice or because the path could not be read. |
+| Picture | on, your wallpaper | | The picture the cats walk on, by path. Type one, or press `Choose…`. Turn it off, or empty the field, for a plain black screen. |
 | Paw prints | on | | Dropped while running; fade out after 12 s. |
 | Scratch marks | on | | Dropped while the cat works its claws; fade out after 20 s. |
 

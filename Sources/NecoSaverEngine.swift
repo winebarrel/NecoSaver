@@ -11,7 +11,7 @@ final class NecoSaverEngine {
 
     /// The desktop picture to sit the cats on. Supplied by the host rather than
     /// read here: the wallpaper is per display, and only the view knows which
-    /// display it landed on. Left nil, the backdrop is `settings.background`.
+    /// display it landed on. Left nil, the backdrop is plain black.
     var wallpaper: Wallpaper? {
         didSet { configureLitter() }
     }
@@ -91,7 +91,7 @@ final class NecoSaverEngine {
         if let backdrop {
             backdrop.draw(in: rect, context: context)
         } else {
-            context.setFillColor(NSColor(calibratedWhite: settings.background, alpha: 1).cgColor)
+            context.setFillColor(NSColor.black.cgColor)
             context.fill(rect)
         }
 
@@ -112,7 +112,7 @@ final class NecoSaverEngine {
         Tuning(scale: settings.size, speedFactor: settings.speed)
     }
 
-    /// The picture to sit the cats on, if one was supplied. Nil leaves the grey:
+    /// The picture to sit the cats on, if one was supplied. Nil leaves the black:
     /// either it was asked for, or nothing could be read.
     private var backdrop: Wallpaper? {
         settings.pictureEnabled ? wallpaper : nil
@@ -124,7 +124,7 @@ final class NecoSaverEngine {
         litter.unit = tuning.unit
         // Dark marks vanish on a dark backdrop and vice versa, so the ink takes the
         // opposite end from whatever the floor turns out to be.
-        let floor = backdrop.map { $0.brightness(in: bounds) } ?? CGFloat(settings.background)
+        let floor = backdrop.map { $0.brightness(in: bounds) } ?? 0
         litter.ink = NSColor(calibratedWhite: floor < 0.5 ? 0.9 : 0.1, alpha: 1)
     }
 }

@@ -7,7 +7,7 @@ import AppKit
 /// (plus `com.apple.security.assets.pictures.read-only`), so a picture anywhere on
 /// disk opens with no bookmark and no panel. Everything here degrades to `nil`
 /// rather than throwing — a path can name a file that has moved, or a video — and
-/// the engine falls back to a plain grey.
+/// the engine falls back to plain black.
 @MainActor
 struct Wallpaper {
     private let image: NSImage
@@ -15,7 +15,7 @@ struct Wallpaper {
     private let allowsClipping: Bool
     private let fillColor: NSColor
 
-    /// The picture the settings ask for, or nil to leave the grey showing.
+    /// The picture the settings ask for, or nil to leave the black showing.
     static func matching(_ settings: NecoSaverSettings, on screen: NSScreen?) -> Wallpaper? {
         guard settings.pictureEnabled else { return nil }
         return picture(atPath: settings.picturePath, on: screen)
