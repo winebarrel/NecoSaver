@@ -1,4 +1,4 @@
-# NecoSaver
+# NecoSaver [![CI](https://github.com/winebarrel/NecoSaver/actions/workflows/ci.yml/badge.svg)](https://github.com/winebarrel/NecoSaver/actions/workflows/ci.yml) [![AI Generated](https://img.shields.io/badge/AI%20Generated-Claude-orange?logo=anthropic)](https://claude.ai/claude-code)
 
 A macOS screen saver starring the cat from
 [Neco](https://github.com/winebarrel/Neco): it trots to a random spot on the
