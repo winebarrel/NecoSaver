@@ -2,12 +2,16 @@ import AppKit
 
 /// The picture behind the cats, laid out to fill the view.
 ///
-/// A plain path is enough to read one: `.saver` bundles run inside the sandbox of
-/// `legacyScreenSaver.appex`, which holds a read-only temporary exception for `/`
-/// (plus `com.apple.security.assets.pictures.read-only`), so a picture anywhere on
-/// disk opens with no bookmark and no panel. Everything here degrades to `nil`
-/// rather than throwing — a path can name a file that has moved, or a video — and
-/// the engine falls back to plain black.
+/// `.saver` bundles run inside the sandbox of `legacyScreenSaver.appex`, whose
+/// read-only exception for `/` opens most of the disk to a bare path. It does not
+/// open Documents, Desktop or Downloads: those sit behind a consent macOS will
+/// never ask a screen saver for, and a read there is refused outright — silently,
+/// as a nil image. Reaching them takes the permission the file panel grants when
+/// the user picks the file, kept as a bookmark and reopened through it.
+///
+/// Everything here degrades to `nil` rather than throwing — a path can name a
+/// file that has moved, or a video, or one of those folders — and the engine
+/// falls back to plain black.
 @MainActor
 struct Wallpaper {
     private let image: NSImage
@@ -18,7 +22,7 @@ struct Wallpaper {
     /// The picture the settings ask for, or nil to leave the black showing.
     static func matching(_ settings: NecoSaverSettings, on screen: NSScreen?) -> Wallpaper? {
         guard settings.pictureEnabled else { return nil }
-        return picture(atPath: settings.picturePath, on: screen)
+        return picture(atPath: settings.picturePath, bookmark: settings.pictureBookmark, on: screen)
     }
 
     /// Loads the picture at `path`.
@@ -27,10 +31,51 @@ struct Wallpaper {
     /// desktop is showing — then the desktop's own scaling, clipping and fill
     /// colour apply, and the backdrop matches what was on screen a moment earlier.
     /// That is the usual case, since the path is seeded with the wallpaper.
-    static func picture(atPath path: String, on screen: NSScreen?) -> Wallpaper? {
+    static func picture(atPath path: String, bookmark: Data?, on screen: NSScreen?) -> Wallpaper? {
         guard !path.isEmpty else { return nil }
-        let url = URL(fileURLWithPath: path)
-        guard let image = NSImage(contentsOf: url) else { return nil }
+
+        // The bookmark first: it carries the permission the file panel granted,
+        // and that is the only way into Documents, Desktop and Downloads. A bare
+        // path reaches everywhere else — a picture seeded from the wallpaper, or
+        // one typed into the field — so it stands in when there is no bookmark,
+        // or when the bookmark no longer resolves.
+        if let bookmark, let url = url(from: bookmark) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer {
+                if scoped {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+            if let wallpaper = read(url, on: screen) {
+                return wallpaper
+            }
+        }
+        return read(URL(fileURLWithPath: path), on: screen)
+    }
+
+    /// A bookmark for a picture the user just chose, for `NecoSaverSettings` to
+    /// keep. Security-scoped where the host is sandboxed enough to make one — the
+    /// preview app is not — and a plain bookmark otherwise.
+    static func bookmark(for url: URL) -> Data? {
+        if let scoped = try? url.bookmarkData(options: .withSecurityScope) {
+            return scoped
+        }
+        return try? url.bookmarkData()
+    }
+
+    /// Resolves a bookmark of either flavour, ignoring staleness: a stale bookmark
+    /// still names the file, and this side only ever reads.
+    private static func url(from bookmark: Data) -> URL? {
+        var stale = false
+        let scoped = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope,
+                              relativeTo: nil, bookmarkDataIsStale: &stale)
+        return scoped ?? (try? URL(resolvingBookmarkData: bookmark, relativeTo: nil, bookmarkDataIsStale: &stale))
+    }
+
+    /// Reads the whole file rather than handing the URL to `NSImage`, which may
+    /// defer the read — and by then the security scope is closed again.
+    private static func read(_ url: URL, on screen: NSScreen?) -> Wallpaper? {
+        guard let data = try? Data(contentsOf: url), let image = NSImage(data: data) else { return nil }
 
         let options = desktopOptions(for: url, on: screen)
         let raw = options[.imageScaling] as? UInt ?? UInt(NSImageScaling.scaleProportionallyUpOrDown.rawValue)

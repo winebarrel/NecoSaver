@@ -22,6 +22,11 @@ struct NecoSaverSettings: Equatable {
     /// `seedPicturePath`), an ordinary saved value from then on; empty, or naming
     /// a file that cannot be read, leaves the black showing.
     var picturePath: String
+    /// The permission the file panel handed over for `picturePath`, kept as a
+    /// bookmark. Documents, Desktop and Downloads are closed to a screen saver
+    /// otherwise: a path alone is refused there however the file was chosen, and
+    /// this is what reopens it.
+    var pictureBookmark: Data?
     var pawsEnabled: Bool
     var scratchEnabled: Bool
 
@@ -31,6 +36,7 @@ struct NecoSaverSettings: Equatable {
         speed: 1.0,
         pictureEnabled: true,
         picturePath: "",
+        pictureBookmark: nil,
         pawsEnabled: true,
         scratchEnabled: true
     )
@@ -45,6 +51,7 @@ struct NecoSaverSettings: Equatable {
         static let speed = "speed"
         static let pictureEnabled = "pictureEnabled"
         static let picturePath = "picturePath"
+        static let pictureBookmark = "pictureBookmark"
         static let pawsEnabled = "pawsEnabled"
         static let scratchEnabled = "scratchEnabled"
     }
@@ -73,6 +80,7 @@ struct NecoSaverSettings: Equatable {
             speed: speedRange.clamping(store.double(forKey: Key.speed)),
             pictureEnabled: store.bool(forKey: Key.pictureEnabled),
             picturePath: store.string(forKey: Key.picturePath) ?? standard.picturePath,
+            pictureBookmark: store.data(forKey: Key.pictureBookmark),
             pawsEnabled: store.bool(forKey: Key.pawsEnabled),
             scratchEnabled: store.bool(forKey: Key.scratchEnabled)
         )
@@ -105,6 +113,11 @@ struct NecoSaverSettings: Equatable {
         store.set(speed, forKey: Key.speed)
         store.set(pictureEnabled, forKey: Key.pictureEnabled)
         store.set(picturePath, forKey: Key.picturePath)
+        if let pictureBookmark {
+            store.set(pictureBookmark, forKey: Key.pictureBookmark)
+        } else {
+            store.removeObject(forKey: Key.pictureBookmark)
+        }
         store.set(pawsEnabled, forKey: Key.pawsEnabled)
         store.set(scratchEnabled, forKey: Key.scratchEnabled)
         store.synchronize()

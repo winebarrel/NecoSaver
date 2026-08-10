@@ -247,6 +247,9 @@ final class ConfigureSheetController: NSObject {
         panel.beginSheetModal(for: window) { [weak self] response in
             guard let self, response == .OK, let url = panel.url else { return }
             settings.picturePath = url.path
+            // Choosing it here is what grants access to it; the bookmark is how
+            // that survives into the run that draws it.
+            settings.pictureBookmark = Wallpaper.bookmark(for: url)
             refresh()
         }
     }
@@ -285,5 +288,8 @@ extension ConfigureSheetController: NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
         guard notification.object as AnyObject? === pictureField else { return }
         settings.picturePath = pictureField.stringValue
+        // A hand-typed path is not what the panel granted, so the bookmark no
+        // longer describes it.
+        settings.pictureBookmark = nil
     }
 }
